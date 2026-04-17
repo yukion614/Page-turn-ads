@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="zh-tw">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>優化版：廣告捲動旋轉效果</title>
+    <style>
+      body {
+        padding: 0;
+        margin: 0;
+        font-family: sans-serif;
+        line-height: 1.6;
+      }
+      .article {
+        background-color: #fff;
+        width: 100%;
+        margin: 0;
+        padding: 20px;
+        box-sizing: border-box;
+      }
+      header h1 {
+        font-size: 24px;
+        color: #333;
+      }
+      .article-meta {
+        color: #666;
+        font-size: 14px;
+        margin-bottom: 20px;
+      }
+      .article-content p {
+        margin-bottom: 20px;
+        color: #444;
+      }
+
+      /* 廣告相關樣式 */
+      .carpet-layers {
+        width: 100%;
+        max-width: 500px;
+        margin: 0 auto;
+        position: relative;
+        overflow: hidden;
+      }
+      .carpet-layers img {
+        height: 100vh;
+        width: auto;
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        object-fit: cover;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.65);
+        will-change: transform;
+      }
+      #ad_section {
+        padding: 20px 0;
+        text-align: center;
+        font-weight: bold;
+        color: brown;
+        border-top: 1px dashed #ccc;
+      }
+      ._mobile-multilayer-flying-carpet_close-btn {
+        position: absolute;
+        display: block;
+        top: 50px;
+        right: 15px;
+        width: 28px;
+        height: 28px;
+        background-color: #333;
+        border-radius: 50%;
+        background-size: 28px 28px;
+        cursor: pointer;
+        z-index: 10999999;
+      }
+      ._mobile-multilayer-flying-carpet_close-btn::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 2.5px;
+        rotate: 45deg;
+        width: calc(100% - 20%);
+        height: 2px;
+        background: #fff;
+      }
+      ._mobile-multilayer-flying-carpet_close-btn::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 2.5px;
+        rotate: -45deg;
+        width: calc(100% - 20%);
+        height: 2px;
+        background: #fff;
+      }
+
+      #mediabox-container {
+        overflow: hidden; /* 必須要有，才能切掉超出容器的圖片部分 */
+      }
+
+      .carpet-layers img {
+        will-change: transform, top; /* 讓瀏覽器優化渲染速度 */
+      }
+    </style>
+  </head>
+  <body>
+    <div class="article">
+      <header>
+        <h1>馬太鞍溪洪水止不住！花蓮萬榮鄉明利村災情擴大 繼續往北漫淹</h1>
+        <div class="article-meta">
+          <span>2025/11/12 10:02</span> | <span>記者王錦義／花蓮報導</span>
+        </div>
+      </header>
+      <main class="article-content">
+        <p>
+          受鳳凰颱風外圍環流影響，馬太鞍溪水暴漲，大水沖入萬榮鄉明利村。以下為示範內容，重複多段以產生捲動空間...
+        </p>
+        <p>
+          水利署持續搶險，嘗試阻擋水路，並拋放大量鼎塊阻水，但現場水量過大，工程難度高。
+          (重複內容省略以便閱讀)
+        </p>
+        <script>
+          for (let i = 0; i < 15; i++)
+            document.write(
+              "<p>這是文章內容段落，用於測試捲動效果。水利署持續搶險，嘗試阻擋水路，拋放大量鼎塊。</p>",
+            );
+        </script>
+
+        <div id="ad_section">請繼續往下閱讀廣告內容...</div>
+
+        <script>
+          for (let i = 0; i < 30; i++)
+            document.write(
+              "<p>這是廣告下方的文章內容，確保有足夠空間讓廣告完全捲出消失。</p>",
+            );
+        </script>
+      </main>
+    </div>
+    <script>
+      (function () {
+        const ad_section = document.querySelector("#ad_section");
+        if (!ad_section) return;
+
+        let ad_element = null;
+        let placeholder = null;
+        let carpet_layers = null;
+        let layers = null;
+        let layersTotalHeight = 0;
+        let isClose = false;
+        let isInitialized = false;
+
+        const ad_html = `
+        <div id="mediabox-container" style="height: 0; width: 100%; z-index: 999; pointer-events: none; background-color: rgba(0,0,0,0.5); overflow: hidden; position: fixed; bottom: 0; left: 0;">
+          <a href="#" style="pointer-events: auto; display: block;" target="_blank">
+            <div class="carpet-layers" style="height: 0;">
+              <img src="https://ads-cdn.tenmax.io/creative/2025/03/13/30974-layer-1-main-p.jpg" class="layer" style="z-index: 3;">
+              <img src="https://ads-cdn.tenmax.io/creative/2025/03/13/30974-layer-1-main-p.jpg" class="layer" style="z-index: 2;">
+              <img src="https://ads-cdn.tenmax.io/creative/2025/03/13/30974-layer-1-main-p.jpg" class="layer" style="z-index: 1;">
+            </div>
+          </a>
+        </div>`;
+
+        function cleanupAllAds() {
+          window.removeEventListener("scroll", handleScroll);
+
+          document
+            .querySelectorAll("#mediabox-container")
+            .forEach((el) => el.remove());
+          document
+            .querySelectorAll(".placeholder")
+            .forEach((el) => el.remove());
+
+          ad_element = null;
+          placeholder = null;
+          carpet_layers = null;
+          layers = null;
+          layersTotalHeight = 0;
+          isInitialized = false;
+        }
+
+        function closeAd() {
+          isClose = true;
+
+          const targetTop =
+            ad_section.getBoundingClientRect().top + window.pageYOffset;
+
+          cleanupAllAds();
+
+          requestAnimationFrame(() => {
+            window.scrollTo({
+              top: targetTop,
+              behavior: "auto",
+            });
+          });
+        }
+
+        function setupAd() {
+          if (isClose) return;
+          if (window.innerWidth >= 460) return;
+          if (isInitialized) return;
+
+          // 先清掉所有殘留，避免重複建立
+          cleanupAllAds();
+
+          ad_section.insertAdjacentHTML("afterend", ad_html);
+          ad_element = document.getElementById("mediabox-container");
+
+          placeholder = document.createElement("div");
+          placeholder.className = "placeholder";
+          placeholder.style.height = window.innerHeight * 4 - 1 + "px";
+          placeholder.style.width = "100%";
+
+          // 放在 ad_section 後面
+          ad_section.insertAdjacentElement("afterend", placeholder);
+
+          carpet_layers = ad_element.querySelector(".carpet-layers");
+          layers = ad_element.querySelectorAll(".layer");
+          layersTotalHeight = window.innerHeight * layers.length - 1;
+
+          // 修正 placeholder 高度
+          placeholder.style.height =
+            window.innerHeight + layersTotalHeight + "px";
+
+          window.addEventListener("scroll", handleScroll, { passive: true });
+          isInitialized = true;
+        }
+
+        function handleScroll() {
+          if (isClose || !placeholder || !ad_element) return;
+
+          const rect = placeholder.getBoundingClientRect();
+          const vh = window.innerHeight;
+          //上半部區域
+          if (rect.top > 0) {
+            let revealHeight = vh - rect.top;
+            revealHeight = Math.max(0, Math.min(revealHeight, vh));
+
+            ad_element.style.position = "fixed";
+            ad_element.style.top = "auto";
+            ad_element.style.bottom = "0";
+            ad_element.style.height = revealHeight + "px";
+
+            // 內部圖片層級也要同步高度
+            carpet_layers.style.position = "relative";
+            carpet_layers.style.height = revealHeight + "px";
+            carpet_layers.style.bottom = "auto";
+
+            layers.forEach((l) => {
+              l.style.position = "absolute";
+              l.style.top = "auto";
+              l.style.bottom = "0"; // 關鍵：永遠對齊容器底部
+              l.style.height = "100vh"; // 圖片本身維持全螢幕高
+              l.style.transform = "translateX(-50%) rotate(0deg)";
+            });
+            //滿版區域
+          } else if (rect.top <= 0 && rect.bottom >= vh) {
+            ad_element.style.position = "fixed";
+            ad_element.style.top = "0";
+            ad_element.style.bottom = "auto";
+            ad_element.style.height = vh + "px";
+            carpet_layers.style.height = vh + "px";
+
+            let progress = -rect.top / layersTotalHeight;
+            progress = Math.max(0, Math.min(progress, 1));
+            //插入按鈕
+            if (
+              !ad_element.querySelector(
+                "._mobile-multilayer-flying-carpet_close-btn",
+              )
+            ) {
+              const btn = document.createElement("div");
+              btn.type = "button";
+              btn.className = "_mobile-multilayer-flying-carpet_close-btn";
+              btn.style.pointerEvents = "auto";
+
+              btn.addEventListener("click", function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                closeAd();
+              });
+
+              ad_element.appendChild(btn);
+            }
+            //旋轉
+            layers.forEach((layer, index) => {
+              if (index === layers.length - 1) return;
+
+              const start = index / layers.length;
+              const end = (index + 1) / layers.length;
+              let layerProgress = (progress - start) / (end - start);
+              layerProgress = Math.max(0, Math.min(layerProgress, 1));
+
+              const rotateDeg = layerProgress * 15;
+              layer.style.transformOrigin = "0 -2000px";
+              layer.style.transform = `translateX(-50%) rotate(${rotateDeg}deg)`;
+            });
+            //下半部區域
+          } else if (rect.bottom < vh) {
+            let exitHeight = Math.max(0, rect.bottom);
+            ad_element.style.position = "fixed";
+            ad_element.style.top = "0";
+            ad_element.style.bottom = "auto";
+            ad_element.style.height = exitHeight + "px";
+
+            // 內部圖片層級也要同步高度
+            carpet_layers.style.position = "relative";
+            carpet_layers.style.height = exitHeight + "px";
+
+            layers.forEach((l) => {
+              l.style.bottom = "auto";
+              l.style.top = "0";
+              l.style.height = "100vh";
+              l.style.transform = "translateX(-50%) rotate(0deg)";
+            });
+          }
+        }
+
+        const observer = new IntersectionObserver(
+          (entries) => {
+            if (entries[0].isIntersecting) {
+              if (window.innerWidth < 460 && !isClose) {
+                setupAd();
+              }
+              observer.disconnect();
+            }
+          },
+          { threshold: 0.1 },
+        );
+
+        observer.observe(ad_section);
+
+        window.addEventListener("resize", () => {
+          if (isClose) return;
+
+          if (window.innerWidth >= 450) {
+            cleanupAllAds();
+          } else {
+            if (!isInitialized) {
+              setupAd();
+            }
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
